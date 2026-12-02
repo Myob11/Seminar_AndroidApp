@@ -8,6 +8,7 @@ import android.text.TextUtils;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -31,9 +32,11 @@ import com.example.seminarandroidapp.api.PrivateKeyBackupResponse;
 import com.example.seminarandroidapp.api.ReadStateRequest;
 import com.example.seminarandroidapp.api.PublicKeyResponse;
 import com.example.seminarandroidapp.api.SendMessageRequest;
+import com.example.seminarandroidapp.api.User;
 import com.example.seminarandroidapp.util.KeyUtils;
 import com.example.seminarandroidapp.util.LocalKeyStore;
 import com.example.seminarandroidapp.util.Prefs;
+import com.example.seminarandroidapp.util.ProfileUtils;
 import com.example.seminarandroidapp.util.RealtimeSocketManager;
 import org.json.JSONObject;
 
@@ -127,10 +130,24 @@ public class ChatActivity extends AppCompatActivity {
         Toolbar toolbar = findViewById(R.id.chatToolbar);
         applyStatusBarInset(toolbar);
         setSupportActionBar(toolbar);
+
+        String friendName = getIntent().getStringExtra(EXTRA_FRIEND_NAME);
+        if (TextUtils.isEmpty(friendName)) {
+            friendName = getString(R.string.app_name);
+        }
+        View toolbarTitle = getLayoutInflater().inflate(R.layout.view_chat_toolbar_title, toolbar, false);
+        ImageView recipientAvatar = toolbarTitle.findViewById(R.id.chatRecipientAvatar);
+        TextView recipientName = toolbarTitle.findViewById(R.id.chatRecipientName);
+        recipientName.setText(friendName);
+        ProfileUtils.loadProfilePicture(this,
+                new User(friendId, friendName, getIntent().getStringExtra(EXTRA_FRIEND_PICTURE)),
+                recipientAvatar);
+
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-            getSupportActionBar().setTitle(getIntent().getStringExtra(EXTRA_FRIEND_NAME) != null
-                    ? getIntent().getStringExtra(EXTRA_FRIEND_NAME) : getString(R.string.app_name));
+            getSupportActionBar().setDisplayShowTitleEnabled(false);
+            getSupportActionBar().setDisplayShowCustomEnabled(true);
+            getSupportActionBar().setCustomView(toolbarTitle);
         }
         toolbar.setNavigationOnClickListener(v -> finish());
 
