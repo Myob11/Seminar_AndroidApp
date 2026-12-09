@@ -222,6 +222,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        retryUndecryptedPreviewsAfterResume();
         refreshMainContent();
         refreshFriendRequestCount();
         refreshHandler.removeCallbacks(periodicRefresh);
@@ -318,6 +319,17 @@ public class MainActivity extends AppCompatActivity {
         if (mainContentRefreshPending && friendsCall == null && conversationsCall == null) {
             mainContentRefreshPending = false;
             refreshMainContent();
+        }
+    }
+
+    private void retryUndecryptedPreviewsAfterResume() {
+        try {
+            if (LocalKeyStore.loadPrivateKey(this, Prefs.getUserId(this)) == null) {
+                return;
+            }
+            previewCache.entrySet().removeIf(entry -> !entry.getValue().decrypted);
+        } catch (Exception ignored) {
+            // Keep cached previews if this device cannot currently access the private key.
         }
     }
 
@@ -430,7 +442,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (privateKey == null) {
-            setConversationPreview(conversationId, latestMessage, "Encrypted message");
+            setConversationPreview(conversationId, latestMessage, "Encrypted message", false);
             return;
         }
 
@@ -445,7 +457,7 @@ public class MainActivity extends AppCompatActivity {
                 if (previewCalls.get(conversationId) != call || call.isCanceled()) return;
                 if (!response.isSuccessful() || response.body() == null) {
                     previewCalls.remove(conversationId);
-                    setConversationPreview(conversationId, latestMessage, "Encrypted message");
+                    setConversationPreview(conversationId, latestMessage, "Encrypted message", false);
                     return;
                 }
 
@@ -466,7 +478,7 @@ public class MainActivity extends AppCompatActivity {
                             if (resolvedKey != null) {
                                 decryptLatestPreview(conversationId, latestMessage, resolvedKey);
                             } else {
-                                setConversationPreview(conversationId, latestMessage, "Encrypted message");
+                                setConversationPreview(conversationId, latestMessage, "Encrypted message", false);
                             }
                         }
                     });
@@ -484,28 +496,34 @@ public class MainActivity extends AppCompatActivity {
 
     private void decryptLatestPreview(String conversationId, EncryptedMessage latestMessage, byte[] key) {
         previewExecutor.execute(() -> {
-            String text = "Encrypted message";
+            String text;
+            boolean decrypted;
             try {
                 text = KeyUtils.decryptMessage(latestMessage.getCiphertext(), latestMessage.getNonce(),
                         latestMessage.getAuthTag(), key);
+                decrypted = true;
             } catch (Exception ignored) {
                 // Keep ciphertext out of the conversation list.
+                text = "Encrypted message";
+                decrypted = false;
             }
             String previewText = text;
+            boolean wasDecrypted = decrypted;
             runOnUiThread(() -> {
                 if (!isFinishing()) {
-                    setConversationPreview(conversationId, latestMessage, previewText);
+                    setConversationPreview(conversationId, latestMessage, previewText, wasDecrypted);
                 }
             });
         });
     }
 
-    private void setConversationPreview(String conversationId, EncryptedMessage latestMessage, String text) {
+    private void setConversationPreview(String conversationId, EncryptedMessage latestMessage,
+                                        String text, boolean decrypted) {
         if (!isCurrentLatestMessage(conversationId, latestMessage.getId())) {
             return;
         }
         ConversationPreview loaded = new ConversationPreview(
-                latestMessage.getId(), text, formatPreviewTime(latestMessage.getCreatedAt()));
+                latestMessage.getId(), text, formatPreviewTime(latestMessage.getCreatedAt()), decrypted);
         previewCache.put(conversationId, loaded);
         if (!isFinishing() && !isDestroyed() && adapter != null) {
             adapter.updateConversationPreview(conversationId, loaded.text, loaded.time);
@@ -536,11 +554,13 @@ public class MainActivity extends AppCompatActivity {
         final String messageId;
         final String text;
         final String time;
+        final boolean decrypted;
 
-        ConversationPreview(String messageId, String text, String time) {
+        ConversationPreview(String messageId, String text, String time, boolean decrypted) {
             this.messageId = messageId;
             this.text = text;
             this.time = time;
+            this.decrypted = decrypted;
         }
     }
 
