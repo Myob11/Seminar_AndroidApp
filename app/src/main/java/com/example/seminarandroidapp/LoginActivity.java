@@ -37,6 +37,8 @@ public class LoginActivity extends AppCompatActivity {
         setContentView(R.layout.activity_login);
 
         tvServerStatus = findViewById(R.id.tvServerStatus);
+        TextView tvAppVersion = findViewById(R.id.tvAppVersion);
+        tvAppVersion.setText(getString(R.string.app_version, BuildConfig.VERSION_NAME));
         etUsername = findViewById(R.id.etUsername);
         etPassword = findViewById(R.id.etPassword);
         btnLogin = findViewById(R.id.btnLogin);

@@ -403,14 +403,39 @@ public class MainActivity extends AppCompatActivity {
         }
 
         Collator collator = Collator.getInstance(Locale.getDefault());
-        rows.sort((left, right) -> collator.compare(left.getContactName(), right.getContactName()));
-        searchableRows.sort((left, right) -> collator.compare(left.getContactName(), right.getContactName()));
+        rows.sort((left, right) -> compareByLatestMessage(left, right, latestMessagesByConversation, collator));
+        searchableRows.sort((left, right) -> compareByLatestMessage(
+                left, right, latestMessagesByConversation, collator));
         friendSuggestions.sort((left, right) -> collator.compare(left.getContactName(), right.getContactName()));
         adapter.updateData(rows, searchableRows, friendSuggestions);
         adapter.filter(currentSearchQuery);
         for (Conversation row : rows) {
             loadConversationPreview(row.getConversationId(),
                     latestMessagesByConversation.get(row.getConversationId()));
+        }
+    }
+
+    private int compareByLatestMessage(Conversation left, Conversation right,
+                                       Map<String, EncryptedMessage> latestMessagesByConversation,
+                                       Collator collator) {
+        EncryptedMessage leftMessage = latestMessagesByConversation.get(left.getConversationId());
+        EncryptedMessage rightMessage = latestMessagesByConversation.get(right.getConversationId());
+        long leftTimestamp = getMessageTimestamp(leftMessage);
+        long rightTimestamp = getMessageTimestamp(rightMessage);
+        int timestampOrder = Long.compare(rightTimestamp, leftTimestamp);
+        return timestampOrder != 0
+                ? timestampOrder
+                : collator.compare(left.getContactName(), right.getContactName());
+    }
+
+    private long getMessageTimestamp(EncryptedMessage message) {
+        if (message == null || message.getCreatedAt() == null || message.getCreatedAt().isEmpty()) {
+            return 0L;
+        }
+        try {
+            return Instant.parse(message.getCreatedAt()).toEpochMilli();
+        } catch (Exception ignored) {
+            return 0L;
         }
     }
 
